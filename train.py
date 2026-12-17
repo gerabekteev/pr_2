@@ -46,6 +46,18 @@ def parse_args() -> argparse.Namespace:
                         help="Интервал сохранения чекпоинтов (default: 50)")
     parser.add_argument("--seed", type=int, default=1,
                         help="Random seed (default: 1)")
+    parser.add_argument("--log_root", type=str, default="logs",
+                        help="Корневая директория для логов и чекпоинтов (default: logs)")
+    parser.add_argument("--gripper_box", type=float, default=None,
+                        help="Переопределение env_cfg.reward_config.scales.gripper_box")
+    parser.add_argument("--box_target", type=float, default=None,
+                        help="Переопределение env_cfg.reward_config.scales.box_target")
+    parser.add_argument("--no_floor_collision", type=float, default=None,
+                        help="Переопределение env_cfg.reward_config.scales.no_floor_collision")
+    parser.add_argument("--robot_target_qpos", type=float, default=None,
+                        help="Переопределение env_cfg.reward_config.scales.robot_target_qpos")
+    parser.add_argument("--learning_rate", type=float, default=None,
+                        help="Переопределение cfg_dict['algorithm']['learning_rate']")
     return parser.parse_args()
 
 
@@ -60,7 +72,7 @@ def resolve_log_dir(args) -> str:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         exp_name = f"{ENV_NAME}_{timestamp}"
 
-    log_dir = os.path.join("logs", exp_name)
+    log_dir = os.path.join(args.log_root, exp_name)
     os.makedirs(log_dir, exist_ok=True)
     return log_dir
 
@@ -83,6 +95,25 @@ def main():
 
     env_cfg = registry.get_default_config(ENV_NAME)
     apply_mjx_overrides_to_playground_cfg(env_cfg)
+
+    # Переопределение весов функции награды (Уроки 5 и 7 Практики 2)
+    reward_overrides = {
+        "gripper_box": args.gripper_box,
+        "box_target": args.box_target,
+        "no_floor_collision": args.no_floor_collision,
+        "robot_target_qpos": args.robot_target_qpos,
+    }
+    if any(v is not None for v in reward_overrides.values()):
+        with env_cfg.unlocked():
+            for key, value in reward_overrides.items():
+                if value is not None:
+                    setattr(env_cfg.reward_config.scales, key, value)
+
+    scales_dict = {k: float(v) for k, v in env_cfg.reward_config.scales.items()}
+    print(f"reward_config.scales: {scales_dict}")
+    with open(os.path.join(log_dir, "env_reward_scales.json"), "w") as f:
+        json.dump(scales_dict, f, indent=2)
+
     raw_env = registry.load(ENV_NAME, config=env_cfg)
 
     brax_env = wrapper_torch.RSLRLBraxWrapper(
@@ -101,6 +132,9 @@ def main():
     cfg_dict["seed"] = args.seed
     cfg_dict["max_iterations"] = args.max_iters
     cfg_dict["save_interval"] = args.save_interval
+    if args.learning_rate is not None:
+        cfg_dict["algorithm"]["learning_rate"] = args.learning_rate
+    print(f"learning_rate: {cfg_dict['algorithm']['learning_rate']}")
 
     # Сохраняем конфиг до создания runner'а (construct_algorithm делает pop на actor/critic)
     config_path = os.path.join(log_dir, "config.json")
