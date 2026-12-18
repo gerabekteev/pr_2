@@ -30,6 +30,85 @@ from config import ENV_NAME, build_runner_cfg
 jax.config.update("jax_default_matmul_precision", "highest")
 
 
+class SafeFiniteEnvWrapper:
+    """Защищает цикл обучения RSL-RL от редких единичных численных всплесков (NaN/Inf) в MJX."""
+
+    def __init__(self, env):
+        self._env = env
+        self.sanitized_steps = 0
+        self.sanitized_envs_total = 0
+
+    def __getattr__(self, name):
+        return getattr(self._env, name)
+
+    @staticmethod
+    def _sanitize_container(obj):
+        if hasattr(obj, "items"):
+            bad = None
+            for k, v in list(obj.items()):
+                if torch.is_tensor(v):
+                    m = ~torch.isfinite(v)
+                    if m.ndim > 1:
+                        m = m.any(dim=tuple(range(1, m.ndim)))
+                    bad = m if bad is None else (bad | m)
+                    if bool(m.any()):
+                        obj[k] = torch.nan_to_num(v, nan=0.0, posinf=0.0, neginf=0.0)
+            return obj, bad
+        if torch.is_tensor(obj):
+            m = ~torch.isfinite(obj)
+            if m.ndim > 1:
+                m = m.any(dim=tuple(range(1, m.ndim)))
+            if bool(m.any()):
+                obj = torch.nan_to_num(obj, nan=0.0, posinf=0.0, neginf=0.0)
+            return obj, m
+        return obj, None
+
+    def get_observations(self):
+        res = self._env.get_observations()
+        if isinstance(res, tuple):
+            obs, *rest = res
+            obs, _ = self._sanitize_container(obs)
+            return (obs, *rest)
+        obs, _ = self._sanitize_container(res)
+        return obs
+
+    def reset(self):
+        res = self._env.reset()
+        if isinstance(res, tuple):
+            obs, *rest = res
+            obs, _ = self._sanitize_container(obs)
+            return (obs, *rest)
+        obs, _ = self._sanitize_container(res)
+        return obs
+
+    def step(self, actions):
+        if torch.is_tensor(actions) and not bool(torch.isfinite(actions).all()):
+            actions = torch.nan_to_num(actions, nan=0.0, posinf=1.0, neginf=-1.0)
+        obs, rewards, dones, extras = self._env.step(actions)
+        obs, bad_obs = self._sanitize_container(obs)
+        bad_rew = ~torch.isfinite(rewards) if torch.is_tensor(rewards) else None
+        if bad_obs is not None and bad_rew is not None:
+            bad = bad_obs | bad_rew
+        else:
+            bad = bad_rew if bad_rew is not None else bad_obs
+        if bad is not None and bool(bad.any()):
+            n_bad = int(bad.sum().item())
+            self.sanitized_steps += 1
+            self.sanitized_envs_total += n_bad
+            if torch.is_tensor(rewards):
+                rewards = torch.nan_to_num(rewards, nan=0.0, posinf=0.0, neginf=0.0)
+            if torch.is_tensor(dones):
+                dones = torch.where(bad, torch.ones_like(dones), dones)
+            if isinstance(extras, dict):
+                if "observations" in extras:
+                    self._sanitize_container(extras["observations"])
+                if "log" in extras and isinstance(extras["log"], dict):
+                    for lk, lv in list(extras["log"].items()):
+                        if torch.is_tensor(lv) and not bool(torch.isfinite(lv).all()):
+                            extras["log"][lk] = torch.nan_to_num(lv, nan=0.0, posinf=0.0, neginf=0.0)
+        return obs, rewards, dones, extras
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Обучение PandaPickCube (RSL-RL PPO)")
     parser.add_argument("--exp_name", type=str, default=None,
@@ -127,6 +206,7 @@ def main():
     brax_env.device = torch.device(device)
     # RSL-RL 3.x Logger обращается к env.cfg, которого нет в RSLRLBraxWrapper
     brax_env.cfg = {}
+    brax_env = SafeFiniteEnvWrapper(brax_env)
 
     cfg_dict = build_runner_cfg(raw_env.observation_size)
     cfg_dict["seed"] = args.seed
@@ -163,6 +243,7 @@ def main():
     print()
     print("=" * 60)
     print(f"  Обучение завершено за {elapsed:.0f} с ({elapsed / 60:.1f} мин)")
+    print(f"  Санитизировано non-finite шагов/сред: {brax_env.sanitized_steps} / {brax_env.sanitized_envs_total}")
     print(f"  Логи и чекпоинты: {log_dir}")
     print("=" * 60)
 
