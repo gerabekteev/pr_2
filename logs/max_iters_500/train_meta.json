@@ -1,0 +1,9 @@
+{
+  "name": "max_iters_500",
+  "command": "/content/venv310/bin/python -u train.py --exp_name max_iters_500 --log_root logs --max_iters 500 --save_interval 50 --seed 1",
+  "max_iters": 500,
+  "num_envs": 4096,
+  "wall_time_sec": 2294.6,
+  "final_mean_reward": 1239.98,
+  "resumed_from": null
+}

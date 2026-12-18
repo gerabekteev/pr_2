@@ -1,0 +1,9 @@
+{
+  "name": "baseline",
+  "command": "/content/venv310/bin/python -u train.py --exp_name baseline --log_root logs --max_iters 1001 --save_interval 50 --seed 1",
+  "max_iters": 1001,
+  "num_envs": 4096,
+  "wall_time_sec": 4470.7,
+  "final_mean_reward": 1425.32,
+  "resumed_from": null
+}

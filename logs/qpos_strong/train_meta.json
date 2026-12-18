@@ -1,0 +1,9 @@
+{
+  "name": "qpos_strong",
+  "command": "/content/venv310/bin/python -u train.py --exp_name qpos_strong --log_root logs --max_iters 1001 --save_interval 50 --seed 1 --robot_target_qpos 30.0",
+  "max_iters": 1001,
+  "num_envs": 4096,
+  "wall_time_sec": 3965.6,
+  "final_mean_reward": 4538.74,
+  "resumed_from": null
+}

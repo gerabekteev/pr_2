@@ -1,0 +1,9 @@
+{
+  "name": "box_target_strong",
+  "command": "/content/venv310/bin/python -u train.py --exp_name box_target_strong --log_root logs --max_iters 1001 --save_interval 50 --seed 1 --box_target 40.0",
+  "max_iters": 1001,
+  "num_envs": 4096,
+  "wall_time_sec": 4611.0,
+  "final_mean_reward": 1128.8,
+  "resumed_from": null
+}

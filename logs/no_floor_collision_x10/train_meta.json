@@ -1,0 +1,9 @@
+{
+  "name": "no_floor_collision_x10",
+  "command": "/content/venv310/bin/python -u train.py --exp_name no_floor_collision_x10 --log_root logs --max_iters 1001 --save_interval 50 --seed 1 --no_floor_collision 2.5",
+  "max_iters": 1001,
+  "num_envs": 4096,
+  "wall_time_sec": 4438.0,
+  "final_mean_reward": 1704.48,
+  "resumed_from": null
+}
