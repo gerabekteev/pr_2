@@ -1,4 +1,4 @@
-"""Оркестратор экспериментов Практики 2 (PandaPickCube, RSL-RL PPO).
+"""Скрипт последовательного запуска экспериментов Практики 2 (PandaPickCube, RSL-RL PPO).
 
 Последовательно запускает все 5 экспериментов в изолированных подпроцессах
 (чтобы полностью освобождать GPU/XLA память между запусками), поддерживает
@@ -470,7 +470,7 @@ def build_bundle(work_dir: str, specs: List[ExperimentSpec]) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Автономный прогон всех 5 экспериментов Практики 2")
+    parser = argparse.ArgumentParser(description="Последовательный прогон всех 5 экспериментов Практики 2")
     parser.add_argument(
         "--work_dir",
         type=str,
